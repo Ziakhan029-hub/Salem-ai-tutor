@@ -4,7 +4,7 @@
 //   ANTHROPIC_API_KEY=sk-ant-... node local-server.js
 //
 // Then open: http://localhost:3000
-// (almualim-tutor-agent.html must be in this same folder with
+// (index.html must be in this same folder with
 //  API_ENDPOINT = "/api/tutor")
 //
 // Optional env vars:
@@ -17,7 +17,7 @@ const path = require("path");
 const PORT = process.env.PORT || 3000;
 const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY || "";
 const MODEL = process.env.TUTOR_MODEL || "claude-sonnet-4-6";
-const HTML = path.join(__dirname, "almualim-tutor-agent.html");
+const HTML = path.join(__dirname, "index.html");
 
 async function proxyToAnthropic(messages) {
   const r = await fetch("https://api.anthropic.com/v1/messages", {
@@ -48,7 +48,7 @@ const server = http.createServer((req, res) => {
   if (req.method === "GET" && (req.url === "/" || req.url.startsWith("/index"))) {
     fs.readFile(HTML, (err, buf) => {
       if (err) {
-        res.writeHead(500).end("almualim-tutor-agent.html not found next to this file");
+        res.writeHead(500).end("index.html not found next to this file");
         return;
       }
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(buf);
