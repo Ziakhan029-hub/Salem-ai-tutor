@@ -9,7 +9,7 @@
 //  API_ENDPOINT = "/api/tutor")
 //
 // Optional env vars:
-//   TUTOR_MODEL=gemini-2.5-flash   PORT=3000
+//   TUTOR_MODEL=gemini-3.1-flash-lite   PORT=3000
 
 const http = require("http");
 const fs = require("fs");
@@ -17,7 +17,7 @@ const path = require("path");
 
 const PORT = process.env.PORT || 3000;
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
-const MODEL = process.env.TUTOR_MODEL || "gemini-2.5-flash";
+const MODEL = process.env.TUTOR_MODEL || "gemini-3.1-flash-lite";
 const HTML = path.join(__dirname, "index.html");
 
 // Anthropic-style message content → Gemini "parts" (text + inline images)

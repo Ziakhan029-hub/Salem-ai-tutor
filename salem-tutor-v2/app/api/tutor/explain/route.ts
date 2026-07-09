@@ -10,7 +10,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 
-const MODEL = process.env.TUTOR_MODEL || "gemini-2.5-flash";
+const MODEL = process.env.TUTOR_MODEL || "gemini-3.1-flash-lite";
 const MAX_TOKENS = 1000;
 
 const hits = new Map<string, { count: number; reset: number }>();

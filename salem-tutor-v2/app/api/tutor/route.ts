@@ -3,7 +3,7 @@
 //
 // .env:
 //   GEMINI_API_KEY=AIza...
-//   TUTOR_MODEL=gemini-2.5-flash
+//   TUTOR_MODEL=gemini-3.1-flash-lite
 //
 // The response is normalized to Anthropic shape:
 //   { content: [ { type: "text", text: "..." } ] }
@@ -11,7 +11,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 
-const MODEL = process.env.TUTOR_MODEL || "gemini-2.5-flash";
+const MODEL = process.env.TUTOR_MODEL || "gemini-3.1-flash-lite";
 const MAX_TOKENS = 1000;
 
 // ---- simple in-memory rate limit: 30 req / 5 min per IP ----
