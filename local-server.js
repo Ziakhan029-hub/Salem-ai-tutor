@@ -1,36 +1,73 @@
 // local-server.js — المعلّم الذكي laptop test server (zero dependencies)
 //
-// Run Salem on your laptop with the Claude API:
-//   ANTHROPIC_API_KEY=sk-ant-... node local-server.js
+// Run Salem on your laptop with Gemini (free tier, no billing needed):
+//   1. Get a key at https://aistudio.google.com/apikey
+//   2. GEMINI_API_KEY=AIza... node local-server.js
 //
 // Then open: http://localhost:3000
 // (index.html must be in this same folder with
 //  API_ENDPOINT = "/api/tutor")
 //
 // Optional env vars:
-//   TUTOR_MODEL=claude-sonnet-4-6   PORT=3000
+//   TUTOR_MODEL=gemini-2.5-flash   PORT=3000
 
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
 
 const PORT = process.env.PORT || 3000;
-const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY || "";
-const MODEL = process.env.TUTOR_MODEL || "claude-sonnet-4-6";
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
+const MODEL = process.env.TUTOR_MODEL || "gemini-2.5-flash";
 const HTML = path.join(__dirname, "index.html");
 
-async function proxyToAnthropic(messages) {
-  const r = await fetch("https://api.anthropic.com/v1/messages", {
+// Anthropic-style message content → Gemini "parts" (text + inline images)
+function contentToGeminiParts(content) {
+  if (typeof content === "string") return [{ text: content }];
+  if (Array.isArray(content)) {
+    return content
+      .map((b) => {
+        if (typeof b === "string") return { text: b };
+        if (b?.type === "image" && b?.source?.type === "base64") {
+          return { inlineData: { mimeType: b.source.media_type, data: b.source.data } };
+        }
+        return { text: b?.text ?? "" };
+      })
+      .filter((p) => p.inlineData || p.text);
+  }
+  return [{ text: String(content ?? "") }];
+}
+
+async function proxyToGemini(messages) {
+  const contents = messages.map((m) => ({
+    role: m.role === "assistant" ? "model" : "user",
+    parts: contentToGeminiParts(m.content),
+  }));
+  const url =
+    "https://generativelanguage.googleapis.com/v1beta/models/" +
+    MODEL + ":generateContent?key=" + GEMINI_API_KEY;
+  const r = await fetch(url, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-api-key": ANTHROPIC_API_KEY,
-      "anthropic-version": "2023-06-01",
-    },
-    body: JSON.stringify({ model: MODEL, max_tokens: 1000, messages }),
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      contents,
+      generationConfig: {
+        maxOutputTokens: 8000,
+        temperature: 0.7,
+        // 2.5-flash spends most of the token budget "thinking" by default,
+        // which can leave the visible answer empty — turn it off.
+        thinkingConfig: { thinkingBudget: 0 },
+      },
+    }),
   });
-  if (!r.ok) throw new Error("anthropic " + r.status + " " + (await r.text()));
-  return r.json(); // already in the Anthropic shape the app expects
+  if (!r.ok) throw new Error("gemini " + r.status + " " + (await r.text()));
+  const data = await r.json();
+  const cand = data?.candidates?.[0];
+  const text = (cand?.content?.parts ?? [])
+    .map((p) => p?.text ?? "")
+    .join("");
+  if (!text) throw new Error("gemini empty response (finishReason: " + (cand?.finishReason ?? "none") + ")");
+  // Normalize to Anthropic shape the app expects
+  return { content: [{ type: "text", text }] };
 }
 
 const server = http.createServer((req, res) => {
@@ -72,7 +109,7 @@ const server = http.createServer((req, res) => {
              .end(JSON.stringify({ error: "bad_request" }));
           return;
         }
-        const out = await proxyToAnthropic(messages);
+        const out = await proxyToGemini(messages);
         res.writeHead(200, { "Content-Type": "application/json" })
            .end(JSON.stringify(out));
       } catch (err) {
@@ -91,11 +128,12 @@ server.listen(PORT, () => {
   console.log("");
   console.log("  المعلّم الذكي — local test server");
   console.log("  App:     http://localhost:" + PORT);
-  console.log("  Backend: anthropic  (model: " + MODEL + ")");
-  if (!ANTHROPIC_API_KEY) {
+  console.log("  Backend: gemini  (model: " + MODEL + ")");
+  if (!GEMINI_API_KEY) {
     console.log("");
-    console.log("  No ANTHROPIC_API_KEY found — set it before starting:");
-    console.log("    ANTHROPIC_API_KEY=sk-ant-... node local-server.js");
+    console.log("  No GEMINI_API_KEY found — set it before starting:");
+    console.log("    GEMINI_API_KEY=AIza... node local-server.js");
+    console.log("  Get a free key at: https://aistudio.google.com/apikey");
   }
   console.log("");
 });

@@ -3,14 +3,14 @@
 // /api/tutor used by giveProblem/studentSays/handleAnswer, because only
 // explanations get RAG-grounded + cached; Socratic dialogue stays live.
 //
-// Phase 4/5 state: no Supabase yet, so this calls Claude directly with a
-// mode-specific prompt — no retrieval, no cache, no citation. Phase 2 (RAG)
-// and Phase 3 (cache) slot into the `topicId` branch below without changing
-// this route's request/response contract or any frontend code.
+// Phase 4/5 state: schema exists but no ingestion yet, so this calls Gemini
+// directly with a mode-specific prompt — no retrieval, no cache, no citation.
+// Phase 2 (RAG) and Phase 3 (cache) slot into the `topicId` branch below
+// without changing this route's request/response contract or any frontend code.
 
 import { NextRequest, NextResponse } from "next/server";
 
-const MODEL = process.env.TUTOR_MODEL || "claude-haiku-4-5-20251001";
+const MODEL = process.env.TUTOR_MODEL || "gemini-2.5-flash";
 const MAX_TOKENS = 1000;
 
 const hits = new Map<string, { count: number; reset: number }>();
@@ -40,26 +40,32 @@ const VISUAL_SPEC_BLOCK = `- يجب أن ترفق دائمًا مواصفة رس
   {"type":"fraction","total":8,"shaded":3}
   {"type":"number_line","min":-5,"max":5,"points":[-2,3]}`;
 
-async function callAnthropic(prompt: string) {
-  const r = await fetch("https://api.anthropic.com/v1/messages", {
+async function callGemini(prompt: string) {
+  const url =
+    "https://generativelanguage.googleapis.com/v1beta/models/" +
+    MODEL + ":generateContent?key=" + process.env.GEMINI_API_KEY;
+  const r = await fetch(url, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-api-key": process.env.ANTHROPIC_API_KEY!,
-      "anthropic-version": "2023-06-01",
-    },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      model: MODEL,
-      max_tokens: MAX_TOKENS,
-      messages: [{ role: "user", content: prompt }],
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      generationConfig: {
+        maxOutputTokens: MAX_TOKENS * 8,
+        temperature: 0.7,
+        // 2.5-flash spends most of the token budget "thinking" by default,
+        // which can leave the visible answer empty — turn it off.
+        thinkingConfig: { thinkingBudget: 0 },
+      },
     }),
   });
-  if (!r.ok) throw new Error("anthropic " + r.status + " " + (await r.text()));
+  if (!r.ok) throw new Error("gemini " + r.status + " " + (await r.text()));
   const data = await r.json();
-  return (data.content || [])
-    .filter((b: any) => b.type === "text")
-    .map((b: any) => b.text)
-    .join("\n");
+  const cand = data?.candidates?.[0];
+  const text = (cand?.content?.parts ?? [])
+    .map((p: any) => p?.text ?? "")
+    .join("");
+  if (!text) throw new Error("gemini empty response (finishReason: " + (cand?.finishReason ?? "none") + ")");
+  return text;
 }
 
 export async function POST(req: NextRequest) {
@@ -104,7 +110,7 @@ ${VISUAL_SPEC_BLOCK}
 أجب بصيغة JSON فقط بدون Markdown: {"lesson":"نص الدرس","visual":{...} أو null}`;
 
   try {
-    const text = await callAnthropic(prompt);
+    const text = await callGemini(prompt);
     return NextResponse.json({ content: [{ type: "text", text }] });
   } catch (err: any) {
     console.error("tutor explain proxy error:", err?.message || err);
